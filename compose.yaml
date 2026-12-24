@@ -1,0 +1,87 @@
+name: kovo
+x-wordpress: &wordpress
+  WORDPRESS_DB_HOST: db:3306
+  WORDPRESS_DB_NAME: kovo
+  WORDPRESS_DB_USER: kovo
+  WORDPRESS_DB_PASSWORD: ${KOVO_DB_PASSWORD:?Set KOVO_DB_PASSWORD}
+  WORDPRESS_CONFIG_EXTRA: |
+    define('DISALLOW_FILE_EDIT', true);
+    define('FORCE_SSL_ADMIN', true);
+    define('WP_ENVIRONMENT_TYPE', 'production');
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: kovo
+      MARIADB_USER: kovo
+      MARIADB_PASSWORD: ${KOVO_DB_PASSWORD:?Set KOVO_DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${KOVO_DB_ROOT_PASSWORD:?Set KOVO_DB_ROOT_PASSWORD}
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *wordpress
+    volumes:
+      - wordpress:/var/www/html
+      - ./backend/kovo:/var/www/html/wp-content/plugins/kovo:ro
+      - ./backend/uploads.ini:/usr/local/etc/php/conf.d/kovo.ini:ro
+    healthcheck:
+      test: [CMD-SHELL, "test -s wp-config.php && test -s wp-includes/version.php && php -r 'exit(@fsockopen(\"127.0.0.1\",80)?0:1);'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  setup:
+    image: wordpress:cli-php8.3
+    user: "33:33"
+    depends_on:
+      wordpress:
+        condition: service_healthy
+    environment:
+      <<: *wordpress
+      KOVO_DOMAIN: ${KOVO_DOMAIN:?Set KOVO_DOMAIN}
+      KOVO_ADMIN: ${KOVO_ADMIN:?Set KOVO_ADMIN}
+      KOVO_EMAIL: ${KOVO_EMAIL:?Set KOVO_EMAIL}
+      KOVO_ADMIN_PASSWORD: ${KOVO_ADMIN_PASSWORD:?Set KOVO_ADMIN_PASSWORD}
+      HOME: /tmp
+    volumes:
+      - wordpress:/var/www/html
+      - ./backend/kovo:/var/www/html/wp-content/plugins/kovo:ro
+      - ./backend/uploads.ini:/usr/local/etc/php/conf.d/kovo.ini:ro
+      - ./backend/setup.sh:/opt/kovo/setup.sh:ro
+    entrypoint: ["/bin/sh", "/opt/kovo/setup.sh"]
+
+  web:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    environment:
+      KOVO_DOMAIN: ${KOVO_DOMAIN:?Set KOVO_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    restart: unless-stopped
+    volumes:
+      - certificates:/data
+      - caddy_config:/config
+
+volumes:
+  database:
+  wordpress:
+  certificates:
+  caddy_config:

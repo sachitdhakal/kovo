@@ -1,0 +1,35 @@
+{$KOVO_DOMAIN} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+	}
+
+	@blocked path_regexp blocked (?i)^/(wp-content/uploads/.*[.](php[0-9]*|phtml|phar)(/|$)|wp-config[.]php|xmlrpc[.]php)
+	respond @blocked 403
+
+	handle /api/kovo/catalog {
+		rewrite * /?rest_route=/kovo/v1/catalog
+		reverse_proxy wordpress:80
+	}
+	handle /api/kovo/checkout {
+		request_body {
+			max_size 32KB
+		}
+		rewrite * /?rest_route=/kovo/v1/checkout
+		reverse_proxy wordpress:80
+	}
+	@wp path /wp-login.php /wp-admin /wp-admin/* /wp-content/* /wp-includes/* /wp-cron.php /wp-json /wp-json/*
+	handle @wp {
+		reverse_proxy wordpress:80
+	}
+	@rest query rest_route=*
+	handle @rest {
+		reverse_proxy wordpress:80
+	}
+	handle {
+		root * /srv
+		file_server
+	}
+}

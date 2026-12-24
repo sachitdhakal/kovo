@@ -1,6 +1,18 @@
+import { api, useStore } from './store'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, ChevronRight, Minus, Plus, Search, Trash2, Truck, X } from 'lucide-react'
-import { products, priceLabel, freeDelivery, deliveryFee, type BagItem, type Product } from './catalog'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+  Plus,
+  Search,
+  Trash2,
+  Truck,
+  X,
+} from 'lucide-react'
+import { priceLabel, type BagItem, type Product } from './catalog'
 import { Favorite, Price, type Panel } from './Storefront'
 
 export function Drawer({
@@ -8,7 +20,9 @@ export function Drawer({
   panel,
   close,
   back,
+  busy,
 }: {
+  busy: boolean
   children: ReactNode
   panel: Panel
   close: () => void
@@ -27,20 +41,20 @@ export function Drawer({
     <dialog
       ref={ref}
       aria-label={panel}
-      onCancel={close}
+      onCancel={(event) => (busy ? event.preventDefault() : close())}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close()
+        if (!busy && e.target === e.currentTarget) close()
       }}
     >
       <div className="drawer">
         <div className="drawer-heading">
           {back && (
-            <button className="icon" aria-label="Back" onClick={back}>
+            <button className="icon" aria-label="Back" disabled={busy} onClick={back}>
               <ArrowLeft />
             </button>
           )}
           <h2>{panel}</h2>
-          <button className="icon" aria-label="Close" onClick={close}>
+          <button className="icon" aria-label="Close" disabled={busy} onClick={close}>
             <X />
           </button>
         </div>
@@ -49,6 +63,88 @@ export function Drawer({
         </div>
       </div>
     </dialog>
+  )
+}
+
+function ProductGallery({ product, children }: { product: Product; children: ReactNode }) {
+  const photos = product.images?.length ? product.images : [product.image]
+  const track = useRef<HTMLDivElement>(null)
+  const thumbnails = useRef<HTMLDivElement>(null)
+  const [index, setIndex] = useState(0)
+
+  function goTo(next: number) {
+    const rail = track.current
+    if (rail) rail.scrollTo({ left: next * rail.clientWidth })
+  }
+
+  useEffect(() => {
+    const strip = thumbnails.current
+    const active = strip?.children[index] as HTMLElement | undefined
+    if (strip && active) {
+      strip.scrollTo({ left: active.offsetLeft - (strip.clientWidth - active.clientWidth) / 2 })
+    }
+  }, [index])
+
+  return (
+    <div
+      className="product-gallery"
+      role="group"
+      aria-label="Product photos"
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          goTo(index + (event.key === 'ArrowLeft' ? -1 : 1))
+        }
+      }}
+    >
+      <div className="detail-image">
+        <div
+          className="photo-track"
+          ref={track}
+          tabIndex={photos.length > 1 ? 0 : undefined}
+          onScroll={({ currentTarget }) =>
+            setIndex(Math.round(currentTarget.scrollLeft / currentTarget.clientWidth))
+          }
+        >
+          {photos.map((url, i) => (
+            <img key={url} src={url} alt={product.name + ', photo ' + (i + 1)} />
+          ))}
+        </div>
+        {children}
+        {photos.length > 1 && (
+          <>
+            <button
+              className="photo-prev"
+              aria-label="Previous photo"
+              disabled={index === 0}
+              onClick={() => goTo(index - 1)}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <button
+              className="photo-next"
+              aria-label="Next photo"
+              disabled={index === photos.length - 1}
+              onClick={() => goTo(index + 1)}
+            >
+              <ChevronRight size={20} />
+            </button>
+            <span className="photo-count" aria-live="polite">
+              {index + 1} / {photos.length}
+            </span>
+          </>
+        )}
+      </div>
+      {photos.length > 1 && (
+        <div className="gallery" ref={thumbnails}>
+          {photos.map((url, i) => (
+            <button key={url} aria-pressed={i === index} onClick={() => goTo(i)}>
+              <img src={url} alt={'Photo ' + (i + 1)} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -67,10 +163,9 @@ export function ProductDetails({
   const [warning, setWarning] = useState(false)
   return (
     <>
-      <div className="detail-image">
-        <img src={product.image} alt={product.name} />
+      <ProductGallery product={product}>
         <Favorite name={product.name} saved={saved} toggle={toggle} />
-      </div>
+      </ProductGallery>
       <h2>{product.name}</h2>
       <p className="meta">
         {product.category} · {product.color}
@@ -119,6 +214,7 @@ export function ProductList({
   show: (p: Product) => void
   remove: (id: number) => void
 }) {
+  const { products } = useStore()
   const terms = query.toLowerCase().trim().split(/\s+/)
   const list = wishlist
     ? products.filter((p) => wishlist.includes(p.id))
@@ -182,6 +278,8 @@ export function ProductList({
 }
 
 type BagProps = {
+  setBusy: (value: boolean) => void
+  complete: () => void
   bag: BagItem[]
   update: (item: BagItem, quantity: number) => void
   checkout: boolean
@@ -189,7 +287,19 @@ type BagProps = {
   close: () => void
 }
 
-export function Bag({ bag, update, checkout, proceed, close }: BagProps) {
+export function Bag({ bag, update, checkout, proceed, close, complete, setBusy }: BagProps) {
+  const { products, deliveryFee, freeDelivery } = useStore()
+  const [order, setOrder] = useState<number>()
+  if (order && checkout)
+    return (
+      <>
+        <h2>Order #{order} received</h2>
+        <p className="description">Pay in cash when your order arrives.</p>
+        <button className="primary" onClick={close}>
+          Continue shopping
+        </button>
+      </>
+    )
   const lines = bag.map((item) => ({ ...item, product: products.find((p) => p.id === item.id)! }))
   const subtotal = lines.reduce((total, line) => total + line.quantity * line.product.price, 0)
   const shipping = subtotal >= freeDelivery ? 0 : deliveryFee
@@ -206,7 +316,9 @@ export function Bag({ bag, update, checkout, proceed, close }: BagProps) {
   return (
     <>
       {checkout ? (
-        <p className="notice">Checkout preview only. Orders and payments are unavailable.</p>
+        <p className="notice">
+          {api ? 'Cash on delivery' : 'Checkout preview only. Orders and payments are unavailable.'}
+        </p>
       ) : (
         <div className="notice">
           <Truck size={20} />
@@ -237,7 +349,11 @@ export function Bag({ bag, update, checkout, proceed, close }: BagProps) {
                     <Minus size={15} />
                   </button>
                   {quantity}
-                  <button aria-label="Increase quantity" onClick={() => update(item, quantity + 1)}>
+                  <button
+                    aria-label="Increase quantity"
+                    disabled={quantity >= 20}
+                    onClick={() => update(item, quantity + 1)}
+                  >
                     <Plus size={15} />
                   </button>
                 </div>
@@ -267,7 +383,21 @@ export function Bag({ bag, update, checkout, proceed, close }: BagProps) {
         {priceLabel(subtotal + shipping)}
       </div>
       {checkout ? (
-        <Delivery close={close} />
+        <Delivery
+          setBusy={setBusy}
+          close={close}
+          shipping={shipping}
+          items={lines.map(({ id, quantity, size, product }) => ({
+            id,
+            size,
+            quantity,
+            price: product.price,
+          }))}
+          placed={(id) => {
+            setOrder(id)
+            complete()
+          }}
+        />
       ) : (
         <div className="panel-actions">
           <button className="primary" onClick={proceed}>
@@ -282,7 +412,54 @@ export function Bag({ bag, update, checkout, proceed, close }: BagProps) {
   )
 }
 
-function Delivery({ close }: { close: () => void }) {
+function Delivery({
+  close,
+  shipping,
+  items,
+  placed,
+  setBusy,
+}: {
+  setBusy: (value: boolean) => void
+  close: () => void
+  shipping: number
+  items: (BagItem & { price: number })[]
+  placed: (id: number) => void
+}) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  async function submitOrder() {
+    if (!summary || pending) return
+    setPending(true)
+    setBusy(true)
+    setError('')
+    try {
+      const [name, phone, address, city] = summary
+      const payload = { name, phone, address, city, shipping, items }
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(JSON.stringify(payload)),
+      )
+      const key = 'kovo.pending.' + Array.from(new Uint8Array(digest)).join('-')
+      const requestId = localStorage.getItem(key) || crypto.randomUUID()
+      localStorage.setItem(key, requestId)
+      const response = await fetch(api + '/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, requestId }),
+        signal: AbortSignal.timeout(20000),
+      })
+      const result = await response.json()
+      if (response.ok && Number.isSafeInteger(result.orderId)) {
+        localStorage.removeItem(key)
+        placed(result.orderId)
+      } else setError(result.message || 'Please check your details and retry.')
+    } catch {
+      setError('Order confirmation failed. Retry with the same details to check the order.')
+    } finally {
+      setPending(false)
+      setBusy(false)
+    }
+  }
   const [summary, setSummary] = useState<string[]>()
   return (
     <form
@@ -315,16 +492,39 @@ function Delivery({ close }: { close: () => void }) {
       {summary && (
         <>
           <p className="description">{summary.join(' · ')}</p>
-          <button className="underlined" type="button" onClick={() => setSummary(undefined)}>
+          <button
+            className="underlined"
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setSummary(undefined)
+              setError('')
+            }}
+          >
             Edit details
           </button>
           <h3>Cash on delivery</h3>
-          <p className="description">
-            This is a preview. Your details stay on this page and no order is sent.
-          </p>
-          <button type="button" className="primary" onClick={close}>
-            Return to shop
-          </button>
+          {api ? (
+            <>
+              {error && (
+                <p role="alert" className="sale">
+                  {error}
+                </p>
+              )}
+              <button className="primary" type="button" disabled={pending} onClick={submitOrder}>
+                {pending ? 'Submitting…' : 'Place order'}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="description">
+                This is a preview. Your details stay on this page and no order is sent.
+              </p>
+              <button type="button" className="primary" onClick={close}>
+                Return to shop
+              </button>
+            </>
+          )}
         </>
       )}
     </form>

@@ -26,12 +26,17 @@ svg.lucide { stroke-width: 1.7; flex-shrink: 0 }
 .underlined:hover { color: var(--green) }
 
 /* Header */
-.announcement, .header-inner, .header-inner nav, .actions, .search-trigger, .crumbs {
+.header-inner, .header-inner nav, .actions, .search-trigger, .crumbs {
   display: flex;
   align-items: center;
 }
-.announcement { background: var(--green); color: white; justify-content: center; gap: 10px; height: 35px; font-size: 13px; font-weight: 500; letter-spacing: .01em }
-.header-inner { height: 80px; justify-content: space-between }
+header { position: sticky; top: 0; z-index: 5; background: white; transition: box-shadow .25s ease }
+.header-inner { --height: 80px; height: var(--height); justify-content: space-between; transition: height .25s ease }
+.header-inner .brand { transform-origin: left; transition: transform .25s ease }
+header.compact { box-shadow: 0 2px 15px #142d2114 }
+header.compact .header-inner { height: calc(var(--height) * .9) }
+header.compact .brand { transform: scale(.9) }
+html { scroll-padding-top: 80px }
 .brand { color: #141613; width: 129px }
 .brand svg { width: 100% }
 .header-inner nav { gap: clamp(22px, 2.6vw, 48px); height: 100%; margin-left: 7% }
@@ -139,7 +144,10 @@ del { font-weight: 430; color: var(--muted); font-size: .9em }
   text-underline-offset: 4px;
 }
 .footer-shop a:hover { color: white; text-decoration: underline }
-.footer-delivery { display: flex; align-items: flex-start; gap: 12px }
+.footer-links button { display: flex; align-items: center; gap: 10px; color: #d7e3da; min-height: 36px; font-size: 14px }
+.footer-links button:hover { color: white; text-decoration: underline; text-underline-offset: 4px }
+.footer-shop li { min-width: 38% }
+.footer-shop a { line-height: 22px }
 .footer-bottom {
   display: flex;
   align-items: center;
@@ -177,8 +185,27 @@ h2 { font-size: 24px; font-weight: 650; letter-spacing: -.04em }
 .choice { gap: 10px; min-height: 42px; cursor: pointer }
 .choice input { accent-color: var(--green); width: 18px; height: 18px; margin: 0 }
 hr { border: 0; border-bottom: 1px solid var(--line); margin: 18px 0 }
-.detail-image { aspect-ratio: 1.5; margin-bottom: 20px }
-.detail-image img { width: 88% }
+.price-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.price-range label, .filters .choice { margin-bottom: 0 }
+.price-range input { min-width: 0 }
+.price-range + [role=alert] { margin-top: 8px }
+.product-gallery { margin-bottom: 20px }
+.detail-image { aspect-ratio: 1.5; display: block }
+.photo-track, .gallery { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none }
+.photo-track { height: 100%; scroll-snap-type: x mandatory }
+.photo-track:focus-visible { outline-offset: -3px }
+.photo-track img { flex: 0 0 100%; min-width: 0; width: 100%; height: 100%; object-fit: contain; padding: 0 6%; scroll-snap-align: center }
+.photo-prev, .photo-next {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 50%; background: #fffffff2; box-shadow: 0 2px 10px #10241817;
+}
+.photo-prev { left: 8px }
+.photo-next { right: 8px }
+.photo-count { position: absolute; bottom: 8px; right: 12px; padding: 3px 9px; font-size: 12px; background: #ffffffed; border-radius: 16px }
+@media (prefers-reduced-motion: no-preference) {
+  .photo-track, .gallery { scroll-behavior: smooth }
+}
 .drawer-body > .price { font-size: 18px; margin-top: 10px }
 .description { color: var(--muted); line-height: 1.6; margin: 16px 0 20px; overflow-wrap: anywhere }
 .search-field { padding: 0 15px; background: #f3f4f2; border-radius: 32px; gap: 10px }
@@ -216,7 +243,7 @@ form input { display: block; margin-top: 5px; border: 1px solid var(--line); bor
   .search-trigger svg { width: 23px; height: 23px }
   .search-trigger span { display: none }
   .actions { gap: 6px }
-  .header-inner { height: 70px }
+  .header-inner { --height: 70px }
   .header-inner nav button { font-size: 15px }
   .brand { width: 108px }
   .toolbar { flex-direction: column; align-items: start; gap: 16px; margin: 20px 0 }
@@ -234,12 +261,11 @@ form input { display: block; margin-top: 5px; border: 1px solid var(--line); bor
 }
 @media (max-width: 760px) {
   :root { --gutter: 4vw }
-  .header-inner { height: 63px; justify-content: flex-start }
+  .header-inner { --height: 63px; justify-content: flex-start }
   .brand { width: 98px }
   .menu-trigger { display: grid; margin: 0 10px 0 -6px }
   .header-inner nav { display: none }
   .actions { margin-left: auto; gap: 4px }
-  .announcement { font-size: 12px; height: 32px; gap: 8px }
   .hero { min-height: 0; height: 32vw }
   .hero img { object-position: 58% center }
   .crumbs { font-size: 12px; gap: 6px }
@@ -258,7 +284,9 @@ form input { display: block; margin-top: 5px; border: 1px solid var(--line); bor
   .site-footer { margin-top: 50px }
   .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; padding-block: 30px 24px }
   .footer-brand { grid-column: 1 / -1 }
-  .footer-bottom { flex-wrap: wrap; padding-block: 14px }
+  .footer-shop ul { flex-direction: column; gap: 2px }
+  .footer-bottom { flex-direction: column; align-items: flex-start; padding-block: 20px; gap: 6px }
+  .footer-bottom p { text-wrap: balance }
 }
 @media (max-width: 540px) {
   .brand { width: 90px }
@@ -280,7 +308,6 @@ form input { display: block; margin-top: 5px; border: 1px solid var(--line); bor
   .search-field input { font-size: 16px }
 }
 @media (max-width: 360px) {
-  .announcement { font-size: 11px }
   .tools { font-size: 12px }
   .tools .underlined { font-size: 12px; margin-left: 0 }
   .card-info .price { font-size: 12px }
@@ -290,3 +317,7 @@ form input { display: block; margin-top: 5px; border: 1px solid var(--line); bor
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important }
 }
+.gallery { position: relative; gap: 8px; margin-top: 12px }
+.gallery button { border: 2px solid transparent; border-radius: 8px; overflow: hidden; flex-shrink: 0 }
+.gallery button[aria-pressed=true] { border-color: var(--green) }
+.gallery img { width: 72px; height: 58px; object-fit: contain }

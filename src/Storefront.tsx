@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { useStore } from './store'
+import { useEffect, useId, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -8,17 +9,8 @@ import {
   Search,
   ShoppingBag,
   SlidersHorizontal,
-  Truck,
 } from 'lucide-react'
-import {
-  categories,
-  departments,
-  freeDelivery,
-  priceLabel,
-  type Category,
-  type Department,
-  type Product,
-} from './catalog'
+import { departments, priceLabel, type Category, type Department, type Product } from './catalog'
 
 export function Brand({ home }: { home: () => void }) {
   const letterId = useId()
@@ -52,12 +44,18 @@ type HeaderProps = {
 }
 
 export function Header({ department, navigate, open, count, saved }: HeaderProps) {
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    function onScroll() {
+      if (window.scrollY > 48) setCompact(true)
+      else if (window.scrollY < 16) setCompact(false)
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   return (
-    <header>
-      <div className="announcement">
-        <Truck size={17} />
-        Free delivery on orders of {priceLabel(freeDelivery)} or more
-      </div>
+    <header className={compact ? 'compact' : undefined}>
       <div className="header-inner wrap">
         <button className="icon menu-trigger" aria-label="Menu" onClick={() => open('Menu')}>
           <Menu />
@@ -203,15 +201,15 @@ export function ProductCard({
   )
 }
 
-export const blankFilters = { sizes: [] as number[], price: '', sale: false }
+export const blankFilters = { sizes: [] as number[], min: '', max: '', sale: false }
 export type Filters = typeof blankFilters
-const prices = ['Under NPR 3,500', 'NPR 3,500 – 4,999', 'NPR 5,000 and above']
 export function matches(p: Product, filters: Filters) {
-  const { sizes, price, sale } = filters
+  const { sizes, min, max, sale } = filters
   return (
     (!sizes.length || sizes.some((size) => p.sizes.includes(size))) &&
     (!sale || !!p.originalPrice) &&
-    (!price || price === prices[p.price < 3500 ? 0 : p.price < 5000 ? 1 : 2])
+    (!min || p.price >= Number(min)) &&
+    (!max || p.price <= Number(max))
   )
 }
 
@@ -226,6 +224,7 @@ export function FilterForm({
 }) {
   const [draft, setDraft] = useState(initial)
   const sizes = [...new Set(items.flatMap((p) => p.sizes))].sort((a, b) => a - b)
+  const reversed = draft.min !== '' && draft.max !== '' && Number(draft.min) > Number(draft.max)
   const count = items.filter((p) => matches(p, draft)).length
   function toggle(size: number) {
     setDraft({
@@ -235,27 +234,44 @@ export function FilterForm({
   }
 
   return (
-    <>
+    <form
+      className="filters"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!reversed) apply(draft)
+      }}
+    >
       <h3>Size (EU)</h3>
       <div className="sizes">
         {sizes.map((s) => (
-          <button key={s} aria-pressed={draft.sizes.includes(s)} onClick={() => toggle(s)}>
+          <button type="button" key={s} aria-pressed={draft.sizes.includes(s)} onClick={() => toggle(s)}>
             {s}
           </button>
         ))}
       </div>
-      <h3>Price</h3>
-      {['', ...prices].map((price) => (
-        <label className="choice" key={price}>
-          <input
-            type="radio"
-            name="price"
-            checked={draft.price === price}
-            onChange={() => setDraft({ ...draft, price })}
-          />
-          {price || 'Any price'}
-        </label>
-      ))}
+      <h3>Price (NPR)</h3>
+      <div className="price-range">
+        {(['min', 'max'] as const).map((bound) => (
+          <label key={bound}>
+            {bound === 'min' ? 'Min price' : 'Max price'}
+            <input
+              type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              placeholder={bound === 'min' ? '0' : 'No limit'}
+              value={draft[bound]}
+              aria-invalid={reversed}
+              onChange={(event) => setDraft({ ...draft, [bound]: event.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+      {reversed && (
+        <p role="alert" className="sale">
+          Minimum price must be at or below maximum price.
+        </p>
+      )}
       <hr />
       <label className="choice">
         <input
@@ -266,14 +282,14 @@ export function FilterForm({
         On sale only
       </label>
       <div className="panel-actions">
-        <button className="primary" onClick={() => apply(draft)}>
+        <button className="primary" disabled={reversed}>
           Show {count} {count === 1 ? 'product' : 'products'}
         </button>
-        <button className="underlined" onClick={() => setDraft(blankFilters)}>
+        <button type="button" className="underlined" onClick={() => setDraft(blankFilters)}>
           Reset filters
         </button>
       </div>
-    </>
+    </form>
   )
 }
 
@@ -297,11 +313,12 @@ type ToolbarProps = {
 }
 
 export function Toolbar({ items, category, select, sort, changeSort, filters, edit, reset }: ToolbarProps) {
-  const count = filters.sizes.length + Number(!!filters.price) + Number(filters.sale)
+  const { categories } = useStore()
+  const count = filters.sizes.length + Number(!!(filters.min || filters.max)) + Number(filters.sale)
   return (
     <div className="toolbar">
       <div className="categories" aria-label="Shoe categories">
-        {categories
+        {['All Shoes', ...categories]
           .filter((c) => c === 'All Shoes' || items.some((p) => p.category === c))
           .map((c) => (
             <button key={c} aria-pressed={category === c} onClick={() => select(c)}>

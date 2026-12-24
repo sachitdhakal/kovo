@@ -1,11 +1,9 @@
+import { api, useStore } from './store'
 import { useEffect, useState } from 'react'
-import { ArrowUp, ChevronRight, Truck } from 'lucide-react'
+import { ArrowUp, ChevronRight, Search, Heart, ShoppingBag } from 'lucide-react'
 import {
   collection,
   departments,
-  freeDelivery,
-  priceLabel,
-  products,
   type BagItem,
   type Category,
   type Department,
@@ -55,24 +53,29 @@ function currentDepartment(): Department {
 }
 
 export default function App() {
+  const { products } = useStore()
+  const storage = api ? 'kovo.live.' : 'kovo.'
   const [department, setDepartment] = useState(currentDepartment)
   const [category, setCategory] = useState<Category>('All Shoes')
   const [filters, setFilters] = useState(blankFilters)
   const [sort, setSort] = useState<Sort>('Featured')
+  const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState<Panel>()
   const [previous, setPrevious] = useState<Panel>()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Product>()
-  const [saved, setSaved] = useStoredList<number>('kovo.saved', (id) => products.some((p) => p.id === id))
+  const [saved, setSaved] = useStoredList<number>(storage + 'saved', (id) =>
+    products.some((p) => p.id === id),
+  )
   const [bag, setBag] = useStoredList<BagItem>(
-    'kovo.bag',
+    storage + 'bag',
     (item) =>
       Number.isInteger(item.quantity) &&
       item.quantity > 0 &&
       products.some((p) => p.id === item.id && p.sizes.includes(item.size)),
   )
   const count = bag.reduce((total, item) => total + item.quantity, 0)
-  const items = collection(department)
+  const items = collection(department, products, !api)
   const byCategory = items.filter((p) => category === 'All Shoes' || p.category === category)
   const results = byCategory.filter((p) => matches(p, filters)).sort(sorts[sort])
 
@@ -108,7 +111,7 @@ export default function App() {
 
   function add(id: number, size: number) {
     const existing = bag.find((item) => item.id === id && item.size === size)
-    if (existing) update(existing, existing.quantity + 1)
+    if (existing) update(existing, Math.min(existing.quantity + 1, 20))
     else setBag([...bag, { id, size, quantity: 1 }])
     setPanel('Shopping bag')
   }
@@ -164,9 +167,14 @@ export default function App() {
           </div>
           {!results.length && (
             <div className="empty">
-              <h2>No shoes match these filters</h2>
-              <button className="underlined" onClick={() => setFilters(blankFilters)}>
-                Clear filters
+              <h2>
+                {items.length ? 'No shoes match these filters' : 'No products in this collection yet'}
+              </h2>
+              <button
+                className="underlined"
+                onClick={() => (items.length ? setFilters(blankFilters) : navigate('Home'))}
+              >
+                {items.length ? 'Clear filters' : 'Browse all shoes'}
               </button>
             </div>
           )}
@@ -177,43 +185,65 @@ export default function App() {
           <div className="footer-main">
             <div className="footer-brand">
               <Brand home={() => navigate('Home')} />
-              <p>Footwear for men, women and kids, from everyday sneakers to formal shoes.</p>
+              <p>Footwear for men, women and kids.</p>
             </div>
             <nav className="footer-shop" aria-labelledby="footer-shop-title">
               <h2 id="footer-shop-title">Shop</h2>
               <ul>
                 {departments.map((d) => (
                   <li key={d}>
-                    <a href={departmentHash(d)} onClick={() => {
-                      if (location.hash === departmentHash(d)) resetView()
-                    }}>
+                    <a
+                      href={departmentHash(d)}
+                      onClick={() => {
+                        if (location.hash === departmentHash(d)) resetView()
+                      }}
+                    >
                       {d}
                     </a>
                   </li>
                 ))}
               </ul>
             </nav>
-            <div className="footer-delivery">
-              <Truck size={21} aria-hidden="true" />
-              <div>
-                <h2>Delivery</h2>
-                <p>Free delivery on orders of {priceLabel(freeDelivery)} or more.</p>
-              </div>
+            <div className="footer-links">
+              <h2>Quick links</h2>
+              <button
+                onClick={() => {
+                  setQuery('')
+                  setPanel('Search')
+                }}
+              >
+                <Search size={16} />
+                Search
+              </button>
+              <button onClick={() => setPanel('Wishlist')}>
+                <Heart size={16} />
+                Wishlist
+              </button>
+              <button onClick={() => setPanel('Shopping bag')}>
+                <ShoppingBag size={16} />
+                Shopping bag
+              </button>
             </div>
           </div>
           <div className="footer-bottom">
             <p>© 2026 KOVO. All rights reserved. Developed by Hashtag Web Solutions. with ♥️</p>
-            <button onClick={() => window.scrollTo({
-              top: 0,
-              behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-            })}>
+            <button
+              onClick={() =>
+                window.scrollTo({
+                  top: 0,
+                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                    ? 'auto'
+                    : 'smooth',
+                })
+              }
+            >
               Back to top <ArrowUp size={17} aria-hidden="true" />
             </button>
           </div>
         </div>
       </footer>
       {panel && (
-        <Drawer panel={panel} close={close} back={back ? () => setPanel(back) : undefined}>
+        <Drawer busy={busy} panel={panel} close={close} back={back ? () => setPanel(back) : undefined}>
           {panel === 'Menu' &&
             departments.map((d) => (
               <button key={d} className="menu-link" onClick={() => navigate(d)}>
@@ -251,6 +281,8 @@ export default function App() {
           {(panel === 'Shopping bag' || panel === 'Checkout') && (
             <Bag
               bag={bag}
+              setBusy={setBusy}
+              complete={() => setBag([])}
               update={update}
               close={close}
               checkout={panel === 'Checkout'}

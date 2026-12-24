@@ -11,6 +11,7 @@ export default defineConfig({
     use: { viewport: { width, height: 850 } },
   })),
   webServer: {
+    env: { VITE_KOVO_API: '' },
     command: 'npm run dev -- --host 127.0.0.1 --port 5182 --strictPort',
     url: 'http://127.0.0.1:5182',
   },
