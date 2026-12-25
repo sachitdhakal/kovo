@@ -57,3 +57,11 @@ Use Node.js 24 and npm. Run `npm ci` on a fresh checkout. Run `npm run dev` for 
 For local integration, activate the plugin in `backend/kovo` on a WordPress installation at `http://127.0.0.1:8097`. Set `VITE_KOVO_API=/api/kovo` in `.env.development.local`. Vite proxies these requests to WordPress. The original development Mac has a private local WordPress installation with SQLite and sample products under the ignored `.tools` directory. Run `.tools/start-local.sh` from the project root when the local services are stopped. The local login is kovo_local and its password is stored in `.tools/local-pass`. These local files are excluded from Git and the VPS build.
 
 For the WordPress regression test, run `wp eval-file /absolute/path/to/backend/test-store.php` from the local WordPress root with the KOVO plugin active. It creates temporary test records and removes them afterward. It checks the published catalog, draft visibility, delivery fees, price changes, quantities, sizes and duplicate submissions.
+
+## Automatic deployment on Hestia
+
+For kovo.hashtagweb.com.np, push to main and check the Publish KOVO workflow in GitHub Actions. A successful run replaces the generated kovo-production branch. Never edit that branch manually. Keep secrets out of the public build.
+
+The VPS checks for updates every minute. Compare the live /kovo-version.txt with the main commit SHA. WordPress manages the database, uploads, and plugin activation separately. The storefront calls /index.php?rest_route=/kovo/v1/catalog and the corresponding checkout route.
+
+To roll back application code, revert the affected commit on main and push. This leaves database changes and uploaded media in place.
