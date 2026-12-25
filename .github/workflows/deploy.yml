@@ -1,0 +1,35 @@
+name: Publish KOVO
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: kovo-production
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_KOVO_API: /index.php?rest_route=/kovo/v1
+      - name: Publish storefront and plugin
+        run: |
+          find backend/kovo -name "*.php" -print0 | xargs -0 -n1 php -l
+          mkdir -p dist/wp-content/plugins
+          cp -R backend/kovo dist/wp-content/plugins/
+          echo "$GITHUB_SHA" > dist/kovo-version.txt
+          git read-tree --empty
+          git --work-tree="$PWD/dist" add -f --all .
+          git config user.name github-actions
+          git config user.email github-actions[bot]@users.noreply.github.com
+          release=$(git commit-tree "$(git write-tree)" -m "Deploy $GITHUB_SHA")
+          git push --force origin "$release:refs/heads/kovo-production"
