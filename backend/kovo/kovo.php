@@ -12,6 +12,15 @@ const DEFAULT_CATEGORIES = ['Sneakers', 'Running', 'Casual', 'Formal', 'Boots', 
 const AUDIENCES = ['Men', 'Women', 'Kids'];
 const STATUSES = ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Cancelled'];
 
+// Let WordPress keep the source for edits and serve WebP for the full image and thumbnails.
+add_filter('image_editor_output_format', function ($formats, $filename, $mime) {
+    if (in_array($mime, ['image/jpeg', 'image/png'], true)
+        && wp_image_editor_supports(['mime_type' => 'image/webp'])) {
+        $formats[$mime] = 'image/webp';
+    }
+    return $formats;
+}, 10, 3);
+
 add_action('init', function () {
     register_post_type('kovo_shoe', ['public' => false, 'supports' => ['title']]);
 });
