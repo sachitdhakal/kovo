@@ -19,6 +19,7 @@ function order_request($body) {
 global $wpdb;
 $shoe_id = 0;
 $attachment = 0;
+$accounts = [];
 $keys = [wp_generate_uuid4(), wp_generate_uuid4()];
 wp_set_current_user(0);
 try {
@@ -64,13 +65,49 @@ try {
     $table = Kovo\orders_table();
     $details = json_decode($wpdb->get_var($wpdb->prepare("SELECT details FROM $table WHERE id = %d", $id)), true);
     expect_kovo($details['total'] === 3200 + $body['shipping'], 'Wrong stored total.');
-    wp_update_post(['ID' => $shoe_id, 'post_status' => 'draft']);
+    expect_kovo(rest_do_request('/kovo/v1/orders')->get_status() === 401, 'Guest could read orders.');
+    require_once ABSPATH . 'wp-admin/includes/user.php';
+    for ($i = 0; $i < 2; $i++) {
+        $account = wp_insert_user(['user_login' => wp_generate_uuid4(), 'user_pass' => wp_generate_password(),
+            'role' => 'subscriber', 'display_name' => 'Test Customer']);
+        expect_kovo(!is_wp_error($account), 'Unable to create test customer.');
+        $accounts[] = $account;
+    }
+    wp_set_current_user($accounts[0]);
     $body['requestId'] = $keys[1];
+    $body['customer_id'] = $accounts[1];
+    $placed = order_request($body)->get_data()['orderId'];
+    $wpdb->update($table, ['status' => 'Dispatched'], ['id' => $placed]);
+    $history = rest_do_request('/kovo/v1/orders')->get_data();
+    expect_kovo(count($history) === 1 && $history[0]['id'] === $placed &&
+        $history[0]['status'] === 'Dispatched', 'Wrong owner or status.');
+    $route = '/kovo/v1/reviews/' . $shoe_id;
+    $review = new WP_REST_Request('POST', $route);
+    $review->set_header('Content-Type', 'application/json');
+    foreach ([6, 3, 5] as $rating) {
+        $review->set_body(wp_json_encode(['rating' => $rating, 'text' => 'Comfortable']));
+        $result = rest_do_request($review);
+        expect_kovo($result->get_status() === ($rating === 6 ? 400 : 200), 'Review validation failed.');
+    }
+    wp_set_current_user($accounts[1]);
+    expect_kovo(rest_do_request('/kovo/v1/orders')->get_data() === [], 'Another account could read orders.');
+    $reviews = rest_do_request($route)->get_data();
+    expect_kovo(count($reviews) === 1 && !$reviews[0]['mine'] && $reviews[0]['rating'] === 5, 'Review update failed.');
+    wp_set_current_user(0);
+    expect_kovo(rest_do_request($review)->get_status() === 401, 'Guest could submit reviews.');
+    wp_update_post(['ID' => $shoe_id, 'post_status' => 'draft']);
+    $keys[] = wp_generate_uuid4();
+    $body['requestId'] = end($keys);
     expect_kovo(order_request($body)->get_status() === 409, 'Draft product accepted.');
     $catalog = rest_do_request('/kovo/v1/catalog')->get_data();
     expect_kovo(!in_array($shoe_id, array_column($catalog['products'], 'id'), true), 'Draft product visible.');
-    WP_CLI::success('Catalog, checkout, pricing, delivery, order retry and draft checks passed.');
+    WP_CLI::success('Catalog, checkout, pricing, delivery, order retry, account isolation, status, review and draft checks passed.');
 } finally {
+    wp_set_current_user(0);
+    foreach ($accounts as $account) {
+        $wpdb->delete(Kovo\reviews_table(), ['customer_id' => $account]);
+        wp_delete_user($account);
+    }
     foreach ($keys as $key) $wpdb->delete(Kovo\orders_table(), ['request_id' => $key]);
     if ($shoe_id) wp_delete_post($shoe_id, true);
     if ($attachment) wp_delete_attachment($attachment, true);

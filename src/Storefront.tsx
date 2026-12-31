@@ -9,6 +9,7 @@ import {
   Search,
   ShoppingBag,
   SlidersHorizontal,
+  UserRound,
 } from 'lucide-react'
 import { departments, priceLabel, type Category, type Department, type Product } from './catalog'
 
@@ -33,7 +34,15 @@ export function Brand({ home }: { home: () => void }) {
 }
 
 export type Panel =
-  'Menu' | 'Search' | 'Wishlist' | 'Shopping bag' | 'Filters' | 'Checkout' | 'Product details'
+  | 'My account'
+  | 'FAQs'
+  | 'Menu'
+  | 'Search'
+  | 'Wishlist'
+  | 'Shopping bag'
+  | 'Filters'
+  | 'Checkout'
+  | 'Product details'
 
 type HeaderProps = {
   department: Department
@@ -74,6 +83,13 @@ export function Header({ department, navigate, open, count, saved }: HeaderProps
           ))}
         </nav>
         <div className="actions">
+          <button
+            className="icon account-trigger"
+            aria-label="My account"
+            onClick={() => open('My account')}
+          >
+            <UserRound />
+          </button>
           <button className="search-trigger" aria-label="Search shoes" onClick={() => open('Search')}>
             <Search size={20} />
             <span>Search shoes</span>

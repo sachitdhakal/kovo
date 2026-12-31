@@ -1,6 +1,7 @@
+import { AccountPanel, FAQs } from './Customer'
 import { api, useStore } from './store'
 import { useEffect, useState } from 'react'
-import { ArrowUp, ChevronRight, Search, Heart, ShoppingBag } from 'lucide-react'
+import { ArrowUp, ChevronRight, Search, Heart, ShoppingBag, CircleHelp } from 'lucide-react'
 import {
   collection,
   departments,
@@ -61,6 +62,7 @@ export default function App() {
   const [sort, setSort] = useState<Sort>('Featured')
   const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState<Panel>()
+  const [returnTo, setReturnTo] = useState<Panel>()
   const [previous, setPrevious] = useState<Panel>()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Product>()
@@ -124,10 +126,22 @@ export default function App() {
     )
   }
 
+  function account(from?: Panel) {
+    setReturnTo(from)
+    setPanel('My account')
+  }
+
   function close() {
     setPanel(undefined)
   }
-  const back = panel === 'Checkout' ? 'Shopping bag' : panel === 'Product details' ? previous : undefined
+  const back =
+    panel === 'My account'
+      ? returnTo
+      : panel === 'Checkout'
+        ? 'Shopping bag'
+        : panel === 'Product details'
+          ? previous
+          : undefined
   return (
     <>
       <Header
@@ -137,7 +151,8 @@ export default function App() {
         saved={saved.length}
         open={(p) => {
           setQuery('')
-          setPanel(p)
+          if (p === 'My account') account()
+          else setPanel(p)
         }}
       />
       <main>
@@ -206,6 +221,10 @@ export default function App() {
             </nav>
             <div className="footer-links">
               <h2>Quick links</h2>
+              <button onClick={() => setPanel('FAQs')}>
+                <CircleHelp size={16} />
+                FAQs
+              </button>
               <button
                 onClick={() => {
                   setQuery('')
@@ -244,6 +263,14 @@ export default function App() {
       </footer>
       {panel && (
         <Drawer busy={busy} panel={panel} close={close} back={back ? () => setPanel(back) : undefined}>
+          {panel === 'FAQs' && <FAQs />}
+          {panel === 'My account' && (
+            <AccountPanel
+              onLogin={() => {
+                if (returnTo) setPanel(returnTo)
+              }}
+            />
+          )}
           {panel === 'Menu' &&
             departments.map((d) => (
               <button key={d} className="menu-link" onClick={() => navigate(d)}>
@@ -251,6 +278,12 @@ export default function App() {
                 <ChevronRight />
               </button>
             ))}
+          {panel === 'Menu' && (
+            <button className="menu-link" onClick={() => setPanel('FAQs')}>
+              FAQs
+              <ChevronRight />
+            </button>
+          )}
           {panel === 'Filters' && (
             <FilterForm
               initial={filters}
@@ -273,6 +306,7 @@ export default function App() {
           {panel === 'Product details' && selected && (
             <ProductDetails
               product={selected}
+              login={() => account('Product details')}
               saved={saved.includes(selected.id)}
               toggle={() => toggle(selected.id)}
               add={(size) => add(selected.id, size)}
@@ -281,6 +315,7 @@ export default function App() {
           {(panel === 'Shopping bag' || panel === 'Checkout') && (
             <Bag
               bag={bag}
+              account={account}
               setBusy={setBusy}
               complete={() => setBag([])}
               update={update}

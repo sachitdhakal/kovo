@@ -89,6 +89,17 @@ add_action('admin_post_kovo_save', function () {
             $tab = 'delivery';
             update_option('kovo_delivery', ['deliveryFee' => amount($input['fee']), 'freeDelivery' => amount($input['threshold'], 1)]);
             break;
+        case 'link_customer':
+            $tab = 'orders';
+            $account = get_user_by('id', absint($input['customer_id'] ?? 0));
+            if (!$account || !isset($input['verified'])) invalid('Verify the customer and enter a valid WordPress user ID.');
+            $linked = $wpdb->update(orders_table(), ['customer_id' => $account->ID], ['id' => $id, 'customer_id' => 0]);
+            if ($linked !== 1) invalid('Unable to link this order. Check whether it already belongs to an account.');
+            break;
+        case 'remove_review':
+            $tab = 'reviews';
+            if (!$wpdb->delete(reviews_table(), ['id' => $id])) invalid('Could not delete this review.');
+            break;
         case 'status':
             $tab = 'orders';
             $status = $input['status'] ?? '';
@@ -113,7 +124,7 @@ function panel() {
     <div class="wrap kovo">
         <h1>KOVO Store</h1>
         <div class="kovo-tabs">
-            <?php foreach (['products', 'categories', 'orders', 'delivery'] as $page): ?>
+            <?php foreach (['products', 'categories', 'orders', 'reviews', 'delivery'] as $page): ?>
                 <a class="<?= $tab === $page ? 'active' : '' ?>" href="<?= esc_url(url($page)) ?>"><?= esc_html(ucfirst($page)) ?></a>
             <?php endforeach ?>
         </div>
@@ -121,6 +132,7 @@ function panel() {
         if (isset($_GET['saved'])) echo '<div class="notice notice-success is-dismissible"><p>Changes saved.</p></div>';
         if ($tab === 'categories') category_editor();
         elseif ($tab === 'orders') orders();
+        elseif ($tab === 'reviews') manage_reviews();
         elseif ($tab === 'delivery') settings();
         elseif (isset($_GET['edit'])) editor(absint($_GET['edit']));
         else listing();
@@ -286,6 +298,19 @@ function orders() {
                 </form>
             </div>
             <p><?= esc_html(implode(' · ', $customer)) ?></p>
+            <?php if ($row->customer_id): ?>
+                <p>Customer account #<?= (int) $row->customer_id ?></p>
+            <?php else: ?>
+                <details>
+                    <summary>Link guest order to an account</summary>
+                    <form method="post" action="<?= esc_url(admin_url('admin-post.php')) ?>">
+                        <?php fields('link_customer', $row->id) ?>
+                        <label>WordPress user ID <input name="customer_id" type="number" min="1" required></label>
+                        <label><input type="checkbox" name="verified" required>I verified this customer owns the order</label>
+                        <button class="button">Link account</button>
+                    </form>
+                </details>
+            <?php endif ?>
             <?php foreach ($data['items'] as $item): ?>
                 <p><?= esc_html($item['quantity'] . ' × ' . $item['name'] . ' · ' . $item['color'] . ' · EU ' . $item['size'] . ' · ' . money($item['price']) . ' each') ?></p>
             <?php endforeach ?>
@@ -294,4 +319,23 @@ function orders() {
     <?php endforeach;
     if ($page > 1) echo '<a class="button" href="' . esc_url(url('orders', ['paged' => $page - 1])) . '">Newer</a> ';
     if (count($rows) > 20) echo '<a class="button" href="' . esc_url(url('orders', ['paged' => $page + 1])) . '">Older</a>';
+}
+
+function manage_reviews() {
+    global $wpdb;
+    $table = reviews_table();
+    $reviews = $wpdb->get_results("SELECT * FROM $table ORDER BY id DESC");
+    echo '<h2>Product reviews</h2>';
+    if (!$reviews) echo '<p>No reviews yet.</p>';
+    foreach ($reviews as $review): ?>
+        <div class="kovo-box">
+            <strong><?= esc_html(get_the_title($review->product_id)) ?> · <?= (int) $review->rating ?>/5</strong>
+            <p>Customer #<?= (int) $review->customer_id ?> · <?= esc_html(get_date_from_gmt($review->created)) ?></p>
+            <p><?= esc_html($review->review_text) ?></p>
+            <form action="<?= esc_url(admin_url('admin-post.php')) ?>" method="post" onsubmit="return confirm('Delete this review?')">
+                <?php fields('remove_review', $review->id) ?>
+                <button class="button-link-delete">Delete review</button>
+            </form>
+        </div>
+    <?php endforeach;
 }

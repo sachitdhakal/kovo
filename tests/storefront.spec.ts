@@ -72,3 +72,17 @@ test('size selection, persistent bag, delivery preview and removal', async ({ pa
   await click('Remove Court 01')
   await expect(drawer).toContainText('Your shopping bag is empty')
 })
+
+test('FAQs and missing pages lead back to the store', async ({ page }) => {
+  await page.getByRole('contentinfo').getByRole('button', { name: 'FAQs' }).click()
+  const drawer = page.getByRole('dialog')
+  await drawer.getByText('How much does delivery cost?').click()
+  await expect(drawer.getByText(/Standard delivery costs NPR 150/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  for (const path of ['/#unknown', '/missing-page']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+    await page.getByRole('link', { name: 'Browse all shoes' }).click()
+    await expect(page.getByRole('article')).toHaveCount(18)
+  }
+})

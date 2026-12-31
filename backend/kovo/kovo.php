@@ -30,7 +30,9 @@ function orders_table() {
     return $wpdb->prefix . 'kovo_orders';
 }
 
-register_activation_hook(__FILE__, function () {
+require_once __DIR__ . '/customers.php';
+
+function install_store_tables() {
     global $wpdb;
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     $table = orders_table();
@@ -38,12 +40,35 @@ register_activation_hook(__FILE__, function () {
         id bigint unsigned NOT NULL AUTO_INCREMENT,
         request_id varchar(36) NOT NULL,
         fingerprint char(64) NOT NULL,
+        customer_id bigint unsigned NOT NULL DEFAULT 0,
         created datetime NOT NULL,
         status varchar(20) NOT NULL,
         details longtext NOT NULL,
         PRIMARY KEY  (id),
+        KEY customer_id (customer_id),
         UNIQUE KEY request_id (request_id)
     ) " . $wpdb->get_charset_collate() . ';');
+    $reviews = reviews_table();
+    dbDelta("CREATE TABLE $reviews (
+        id bigint unsigned NOT NULL AUTO_INCREMENT,
+        product_id bigint unsigned NOT NULL,
+        customer_id bigint unsigned NOT NULL,
+        rating tinyint unsigned NOT NULL,
+        review_text text NOT NULL,
+        created datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY product_customer (product_id,customer_id)
+    ) " . $wpdb->get_charset_collate() . ';');
+    if ($wpdb->query("SELECT customer_id FROM $table LIMIT 1") !== false &&
+        $wpdb->query("SELECT id FROM $reviews LIMIT 1") !== false) {
+        update_option('kovo_schema_version', 2);
+    }
+}
+
+register_activation_hook(__FILE__, __NAMESPACE__ . '\install_store_tables');
+add_action('plugins_loaded', function () {
+    // Production updates replace the active plugin without an activation event.
+    if ((int) get_option('kovo_schema_version') < 2) install_store_tables();
 });
 
 // Original names double as stable keys for products saved before category management.
@@ -140,7 +165,7 @@ function checkout($request) {
     $shipping = $subtotal >= $rates['freeDelivery'] ? 0 : $rates['deliveryFee'];
     if (($body['shipping'] ?? null) !== $shipping) return problem('Delivery changed. Refresh the store.', 409);
     $details = compact('customer', 'items', 'subtotal', 'shipping') + ['total' => $subtotal + $shipping];
-    $wpdb->insert($table, ['request_id' => $key, 'fingerprint' => $fingerprint,
+    $wpdb->insert($table, ['customer_id' => get_current_user_id(), 'request_id' => $key, 'fingerprint' => $fingerprint,
         'created' => current_time('mysql', true), 'status' => 'Pending', 'details' => wp_json_encode($details)]);
     return receipt($wpdb->get_row($lookup), $fingerprint);
 }
@@ -153,3 +178,12 @@ add_action('rest_api_init', function () {
 });
 
 if (is_admin()) require_once __DIR__ . '/admin.php';
+
+// Hestia forwards missing storefront URLs to WordPress.
+add_action('template_redirect', function () {
+    if (!is_404() || !is_readable(ABSPATH . 'index.html')) return;
+    status_header(404);
+    nocache_headers();
+    readfile(ABSPATH . 'index.html');
+    exit;
+}, 1);

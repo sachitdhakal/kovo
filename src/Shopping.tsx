@@ -1,3 +1,4 @@
+import { Reviews, useAccount } from './Customer'
 import { api, useStore } from './store'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -153,7 +154,9 @@ export function ProductDetails({
   saved,
   toggle,
   add,
+  login,
 }: {
+  login: () => void
   product: Product
   saved: boolean
   toggle: () => void
@@ -197,6 +200,7 @@ export function ProductDetails({
           Add to bag <Plus size={18} />
         </button>
       </div>
+      <Reviews productId={product.id} login={login} />
     </>
   )
 }
@@ -278,6 +282,7 @@ export function ProductList({
 }
 
 type BagProps = {
+  account: (from?: Panel) => void
   setBusy: (value: boolean) => void
   complete: () => void
   bag: BagItem[]
@@ -287,7 +292,8 @@ type BagProps = {
   close: () => void
 }
 
-export function Bag({ bag, update, checkout, proceed, close, complete, setBusy }: BagProps) {
+export function Bag({ account, bag, update, checkout, proceed, close, complete, setBusy }: BagProps) {
+  const { customer, loading } = useAccount()
   const { products, deliveryFee, freeDelivery } = useStore()
   const [order, setOrder] = useState<number>()
   if (order && checkout)
@@ -295,6 +301,11 @@ export function Bag({ bag, update, checkout, proceed, close, complete, setBusy }
       <>
         <h2>Order #{order} received</h2>
         <p className="description">Pay in cash when your order arrives.</p>
+        {customer && (
+          <button className="underlined order-link" onClick={() => account()}>
+            View my orders
+          </button>
+        )}
         <button className="primary" onClick={close}>
           Continue shopping
         </button>
@@ -400,7 +411,12 @@ export function Bag({ bag, update, checkout, proceed, close, complete, setBusy }
         />
       ) : (
         <div className="panel-actions">
-          <button className="primary" onClick={proceed}>
+          {api && !customer && !loading && (
+            <button className="underlined" onClick={() => account('Shopping bag')}>
+              Sign in to save and track this order
+            </button>
+          )}
+          <button className="primary" disabled={loading} onClick={proceed}>
             Checkout <ArrowRight size={18} />
           </button>
           <button className="underlined" onClick={close}>
@@ -425,6 +441,7 @@ function Delivery({
   items: (BagItem & { price: number })[]
   placed: (id: number) => void
 }) {
+  const { customer } = useAccount()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   async function submitOrder() {
@@ -444,7 +461,7 @@ function Delivery({
       localStorage.setItem(key, requestId)
       const response = await fetch(api + '/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(customer && { 'X-WP-Nonce': customer.nonce }) },
         body: JSON.stringify({ ...payload, requestId }),
         signal: AbortSignal.timeout(20000),
       })

@@ -321,3 +321,50 @@ form input { display: block; margin-top: 5px; border: 1px solid var(--line); bor
 .gallery button { border: 2px solid transparent; border-radius: 8px; overflow: hidden; flex-shrink: 0 }
 .gallery button[aria-pressed=true] { border-color: var(--green) }
 .gallery img { width: 72px; height: 58px; object-fit: contain }
+
+/* Customer account, reviews and help */
+.account-trigger { order: 0 }
+.actions .search-trigger { order: -1 }
+.profile, .section-heading, .refresh, .section-heading strong, .stars, .review-score, .order summary, .faqs summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile { background: #edf4ee; color: var(--green); border-radius: 12px; padding: 16px; gap: 12px }
+.profile > div { flex: 1; overflow-wrap: anywhere }
+.profile button { white-space: nowrap }
+.section-heading { justify-content: space-between; margin: 26px 0 14px }
+.drawer-body .section-heading h3 { margin: 0 }
+.refresh { color: var(--green); padding-block: 6px; font-size: 14px }
+.order, .faqs details, .review { border-top: 1px solid var(--line) }
+.order summary, .faqs summary { justify-content: space-between; cursor: pointer; list-style: none; padding: 18px 0 }
+.drawer-body summary::-webkit-details-marker { display: none }
+.drawer-body details[open] summary svg { transform: rotate(180deg) }
+.order summary > div:nth-child(2) { margin-left: auto; text-align: right }
+.order-status { color: var(--green); background: #edf4ee; border-radius: 24px; padding: 4px 10px; font-size: 13px; font-weight: 600 }
+.order-status.pending { background: #fcf3dd; color: #765016 }
+.order-status.cancelled { background: #f8eeea; color: var(--red) }
+.order .meta { margin-top: 7px }
+.order .total { gap: 12px; overflow-wrap: anywhere; font-size: 14px }
+.order-link, .faqs p { margin-bottom: 20px }
+.faqs details:first-child { border: 0 }
+.faqs summary { font-weight: 620; font-size: 16px }
+.faqs p, .review p { line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; white-space: pre-line }
+.reviews { margin-top: 28px; border-top: 1px solid var(--line) }
+.reviews > .underlined { padding: 12px 0 18px }
+.review { padding: 16px 0 }
+.review .meta { display: inline; margin-left: 6px }
+.review-score { color: var(--green); letter-spacing: 2px; margin: 5px 0 }
+.stars { gap: 0; margin-bottom: 10px }
+.stars button { color: var(--green); padding: 9px }
+.reviews textarea { display: block; width: 100%; resize: vertical; padding: 12px; font: inherit; font-size: 16px; margin-top: 7px; border-radius: 8px; border: 1px solid var(--line) }
+.not-found { min-height: 100svh; display: grid; justify-items: center; align-content: center; text-align: center; padding: 24px; background: #f6f8f5 }
+.not-found strong { font-size: clamp(90px, 13vw, 170px); line-height: 1; color: var(--green); letter-spacing: -.07em; margin-top: 32px }
+.not-found h1 { font-size: clamp(32px, 5vw, 56px); max-width: none }
+.not-found p { color: var(--muted); line-height: 1.6; max-width: 37ch }
+.not-found a { max-width: 210px; text-decoration: none; margin-top: 28px }
+@media (max-width: 360px) {
+  .actions .icon, .actions .search-trigger { width: 34px }
+  .profile { padding: 12px; gap: 8px }
+  .profile > svg { display: none }
+}
