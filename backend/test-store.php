@@ -16,6 +16,22 @@ function order_request($body) {
     return rest_do_request($request);
 }
 
+function address_request($payload) {
+    $request = new WP_REST_Request('POST', '/kovo/v1/addresses');
+    $request->set_header('Content-Type', 'application/json');
+    $request->set_body(wp_json_encode($payload));
+    return rest_do_request($request);
+}
+
+// Never contact a real WhatsApp destination from this test.
+add_filter('pre_option_kovo_whatsapp', static fn() => '15550100000');
+$messages = [];
+add_filter('pre_http_request', function ($response, $args, $url) use (&$messages) {
+    if (wp_parse_url($url, PHP_URL_HOST) !== 'graph.facebook.com') return $response;
+    $messages[] = json_decode($args['body'], true);
+    return ['response' => ['code' => 200], 'body' => '{"messages":[{"id":"test-id"}]}'];
+}, 10, 3);
+
 global $wpdb;
 $shoe_id = 0;
 $attachment = 0;
@@ -65,6 +81,7 @@ try {
     $table = Kovo\orders_table();
     $details = json_decode($wpdb->get_var($wpdb->prepare("SELECT details FROM $table WHERE id = %d", $id)), true);
     expect_kovo($details['total'] === 3200 + $body['shipping'], 'Wrong stored total.');
+    expect_kovo(rest_do_request('/kovo/v1/addresses')->get_status() === 401, 'Guest could read addresses.');
     expect_kovo(rest_do_request('/kovo/v1/orders')->get_status() === 401, 'Guest could read orders.');
     require_once ABSPATH . 'wp-admin/includes/user.php';
     for ($i = 0; $i < 2; $i++) {
@@ -74,9 +91,44 @@ try {
         $accounts[] = $account;
     }
     wp_set_current_user($accounts[0]);
+    expect_kovo(Kovo\storefront_customer(wp_get_current_user()), 'Customer dashboard redirect missing.');
+    $home = ['action' => 'add', 'revision' => 0, 'label' => 'Home'] + $body;
+    $first = address_request($home)->get_data()['addresses'][0];
+    expect_kovo(address_request($home)->get_status() === 409, 'Stale address overwritten.');
+    $work = ['label' => 'Work', 'revision' => 1, 'makeDefault' => true] + $home;
+    $second = address_request($work)->get_data()['addresses'][0];
+    expect_kovo($second['label'] === 'Work', 'New default not selected.');
+    $edit = ['action' => 'edit', 'revision' => 2, 'id' => $first['id'], 'label' => 'House'] + $home;
+    expect_kovo(address_request($edit)->get_data()['addresses'][1]['label'] === 'House', 'Edit failed.');
+    $select = ['action' => 'default', 'revision' => 3, 'id' => $first['id']];
+    expect_kovo(address_request($select)->get_data()['addresses'][0]['id'] === $first['id'], 'Default failed.');
+    $remove = ['action' => 'delete', 'revision' => 4] + $select;
+    expect_kovo(address_request($remove)->get_data()['addresses'] === [$second], 'Default not replaced.');
+
+    if (!Kovo\whatsapp_ready()) {
+        $link = rawurldecode($result->get_data()['whatsappUrl'] ?? '');
+        expect_kovo(str_contains($link, '15550100000') && str_contains($link, $products[$shoe_id]['image']), 'Photo link missing.');
+    }
+    if (!defined('KOVO_WA_PHONE_ID')) define('KOVO_WA_PHONE_ID', '123456');
+    if (!defined('KOVO_WA_TEMPLATE')) define('KOVO_WA_TEMPLATE', 'test_order');
+    if (!defined('KOVO_WA_TOKEN')) define('KOVO_WA_TOKEN', 'mock');
     $body['requestId'] = $keys[1];
     $body['customer_id'] = $accounts[1];
     $placed = order_request($body)->get_data()['orderId'];
+    $args = [$placed, $shoe_id . '-36'];
+    expect_kovo((bool) wp_next_scheduled('kovo_whatsapp_order', $args), 'WhatsApp notification missing.');
+    wp_clear_scheduled_hook('kovo_whatsapp_order', $args);
+    do_action('kovo_whatsapp_order', ...$args);
+    do_action('kovo_whatsapp_order', ...$args);
+    expect_kovo(count($messages) === 1 && $messages[0]['to'] === '15550100000', 'Wrong notification count or destination.');
+    [$header, $content] = $messages[0]['template']['components'];
+    $photo = $header['parameters'][0]['image']['link'];
+    $path = str_replace(wp_upload_dir()['baseurl'], wp_upload_dir()['basedir'], $photo);
+    expect_kovo(wp_get_image_mime($path) === 'image/jpeg', 'WhatsApp JPEG missing.');
+    wp_delete_file($path);
+    $fields = array_column($content['parameters'], 'text');
+    expect_kovo(str_contains($fields[1], 'Test shoe') && $fields[3] === $body['phone']
+        && str_contains($fields[5], (string) $details['total']), 'Incomplete order notification.');
     $wpdb->update($table, ['status' => 'Dispatched'], ['id' => $placed]);
     $history = rest_do_request('/kovo/v1/orders')->get_data();
     expect_kovo(count($history) === 1 && $history[0]['id'] === $placed &&
@@ -90,6 +142,7 @@ try {
         expect_kovo($result->get_status() === ($rating === 6 ? 400 : 200), 'Review validation failed.');
     }
     wp_set_current_user($accounts[1]);
+    expect_kovo(rest_do_request('/kovo/v1/addresses')->get_data()['addresses'] === [], 'Address data leaked.');
     expect_kovo(rest_do_request('/kovo/v1/orders')->get_data() === [], 'Another account could read orders.');
     $reviews = rest_do_request($route)->get_data();
     expect_kovo(count($reviews) === 1 && !$reviews[0]['mine'] && $reviews[0]['rating'] === 5, 'Review update failed.');
@@ -101,7 +154,7 @@ try {
     expect_kovo(order_request($body)->get_status() === 409, 'Draft product accepted.');
     $catalog = rest_do_request('/kovo/v1/catalog')->get_data();
     expect_kovo(!in_array($shoe_id, array_column($catalog['products'], 'id'), true), 'Draft product visible.');
-    WP_CLI::success('Catalog, checkout, pricing, delivery, order retry, account isolation, status, review and draft checks passed.');
+    WP_CLI::success('Addresses, WhatsApp, catalog, checkout, pricing, delivery, order retry, account isolation, status, review and draft checks passed.');
 } finally {
     wp_set_current_user(0);
     foreach ($accounts as $account) {

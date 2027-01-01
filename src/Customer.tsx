@@ -130,6 +130,7 @@ export function AccountPanel({ onLogin }: { onLogin: () => void }) {
             {error}
           </p>
         )}
+        <AddressBook nonce={customer.nonce} name={customer.name} />
         <Orders customer={customer} />
       </>
     )
@@ -447,5 +448,256 @@ export function FAQs() {
         </details>
       ))}
     </div>
+  )
+}
+
+export type DeliveryAddress = { name: string; phone: string; address: string; city: string; label?: string }
+type SavedAddress = DeliveryAddress & { id: string; label: string }
+type Book = { revision: number; addresses: SavedAddress[] }
+
+export function DeliveryFields({ entry }: { entry?: Partial<DeliveryAddress> }) {
+  return (
+    <>
+      <label>
+        Full name
+        <input name="name" defaultValue={entry?.name} autoComplete="name" required pattern=".*\S.*" />
+      </label>
+      <label>
+        Phone number
+        <input
+          name="phone"
+          defaultValue={entry?.phone}
+          type="tel"
+          autoComplete="tel"
+          required
+          pattern="[+0-9 ]{7,18}"
+        />
+      </label>
+      <label>
+        Street address
+        <input
+          name="address"
+          defaultValue={entry?.address}
+          autoComplete="street-address"
+          required
+          pattern=".*\S.*"
+        />
+      </label>
+      <label>
+        City
+        <input
+          name="city"
+          defaultValue={entry?.city}
+          autoComplete="address-level2"
+          required
+          pattern=".*\S.*"
+        />
+      </label>
+    </>
+  )
+}
+
+export function AddressBook({
+  nonce,
+  name,
+  review,
+  initialId,
+}: {
+  nonce: string
+  name: string
+  review?: (address: SavedAddress) => void
+  initialId?: string
+}) {
+  const [book, setBook] = useState<Book>()
+  const [selected, setSelected] = useState(initialId)
+  const [choosing, setChoosing] = useState(false)
+  const [editor, setEditor] = useState<SavedAddress | 'new'>()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    let active = true
+    request<Book>('/addresses', nonce)
+      .then((data) => {
+        if (active) {
+          setBook(data)
+          setError('')
+        }
+      })
+      .catch((e) => {
+        if (active) setError(message(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [nonce, reload])
+  const entries = book?.addresses ?? []
+  const current = entries.find((a) => a.id === selected) ?? entries[0]
+  const editing = editor === 'new' ? undefined : editor
+  async function change(action: 'add' | 'edit' | 'delete' | 'default', id?: string, fields?: FormData) {
+    if (!book || pending) return
+    setPending(true)
+    setError('')
+    try {
+      const updated = await request<Book>('/addresses', nonce, {
+        action,
+        id,
+        revision: book.revision,
+        ...(fields && Object.fromEntries(fields)),
+      })
+      setBook(updated)
+      if (action === 'add')
+        setSelected(updated.addresses.find((a) => !entries.some((old) => old.id === a.id))?.id)
+      if (action === 'edit') setSelected(id)
+      setChoosing(false)
+      setEditor(undefined)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <section className="addresses">
+      <div className="section-heading">
+        <h3>{review ? 'Delivery address' : 'My addresses'}</h3>
+        {book && !editor && (!review || entries.length > 0) && (
+          <button disabled={pending} className="underlined" onClick={() => setEditor('new')}>
+            Add address
+          </button>
+        )}
+      </div>
+      {error && (
+        <div role="alert" className="sale">
+          {error}{' '}
+          <button
+            className="underlined"
+            onClick={() => {
+              setEditor(undefined)
+              setReload((n) => n + 1)
+            }}
+          >
+            Reload addresses
+          </button>
+        </div>
+      )}
+      {!book && !error && <p role="status">Loading addresses…</p>}
+      {book && (editor || (review && !entries.length)) ? (
+        <form
+          key={editing?.id ?? 'new'}
+          onSubmit={(e) => {
+            e.preventDefault()
+            change(editing ? 'edit' : 'add', editing?.id, new FormData(e.currentTarget))
+          }}
+        >
+          <label>
+            Address label
+            <input
+              name="label"
+              placeholder="Home, work or another label"
+              defaultValue={editing?.label}
+              required
+              maxLength={40}
+              pattern=".*\S.*"
+            />
+          </label>
+          <DeliveryFields entry={editing ?? { name }} />
+          {entries.length > 0 && editing?.id !== entries[0].id && (
+            <label className="choice">
+              <input type="checkbox" name="makeDefault" />
+              Make default
+            </label>
+          )}
+          <div className="panel-actions">
+            <button disabled={pending} className="primary">
+              {pending ? 'Saving…' : 'Save address'}
+            </button>
+            {(!review || entries.length > 0) && (
+              <button
+                type="button"
+                disabled={pending}
+                className="underlined"
+                onClick={() => {
+                  setEditor(undefined)
+                  setError('')
+                }}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      ) : (
+        book && (
+          <>
+            {!entries.length && <p className="meta">Save an address for faster checkout.</p>}
+            {(review && !choosing ? [current] : entries).map((entry) => (
+              <div className="address-card" key={entry.id}>
+                <div>
+                  <strong>{entry.label}</strong>{' '}
+                  {entry.id === entries[0].id && <span className="order-status">Default</span>}
+                </div>
+                <p>
+                  {entry.name} · {entry.phone}
+                </p>
+                <p>
+                  {entry.address}, {entry.city}
+                </p>
+                <div className="address-actions">
+                  {review &&
+                    (choosing ? (
+                      <button
+                        className="underlined"
+                        onClick={() => {
+                          setSelected(entry.id)
+                          setChoosing(false)
+                        }}
+                      >
+                        Use this address
+                      </button>
+                    ) : (
+                      entries.length > 1 && (
+                        <button className="underlined" onClick={() => setChoosing(true)}>
+                          Change address
+                        </button>
+                      )
+                    ))}
+                  <button className="underlined" disabled={pending} onClick={() => setEditor(entry)}>
+                    Edit
+                  </button>
+                  {!review && (
+                    <>
+                      {entry.id !== entries[0].id && (
+                        <button
+                          className="underlined"
+                          disabled={pending}
+                          onClick={() => change('default', entry.id)}
+                        >
+                          Make default
+                        </button>
+                      )}
+                      <button
+                        className="underlined sale"
+                        disabled={pending}
+                        onClick={() => {
+                          if (window.confirm('Delete this address?')) change('delete', entry.id)
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+            {review && !choosing && current && (
+              <button className="primary" onClick={() => review(current)}>
+                Review order
+              </button>
+            )}
+          </>
+        )
+      )}
+    </section>
   )
 }

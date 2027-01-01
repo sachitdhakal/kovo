@@ -36,6 +36,25 @@ Use a Linux server with Docker Engine and the Docker Compose v2 plugin. Point a 
 - **Orders** — Review cash-on-delivery requests, customer details and price snapshots. Update each order from Pending to Confirmed, Dispatched, Delivered or Cancelled. Online payment and outbound email services are outside this setup.
 - **Access** — WordPress accounts with the manage_options capability can administer the store. Public requests can read published products and submit an order. Checkout checks the current product, size, unit price and shipping before writing the order. A unique request ID protects retries. Refresh the storefront to load catalog changes.
 
+## Customer addresses and WhatsApp orders
+
+Customers open **My account → My addresses** to add, edit, delete or label delivery addresses. The first entry is the default. Deleting the default promotes the next address. Checkout uses the default unless the customer selects another address. Guests can still enter delivery details without saving them.
+
+In **KOVO Store → Delivery**, enter the receiving WhatsApp number with its country code. Leave it blank to disable notifications. With only a number configured, checkout offers a prepared WhatsApp message including product photo links. The customer taps Send in WhatsApp. Use a public business number for this option.
+
+For automatic delivery, configure a WhatsApp Business Cloud API sender and a separate receiving number. Prepare an [approved media template](https://www.postman.com/meta/whatsapp-business-platform/request/2qbotrb/send-message-template-media) with an image header and six positional body parameters in this order.
+
+1. Order reference
+2. Product, ID, color, EU size, quantity and unit price
+3. Recipient name
+4. Phone
+5. Labeled delivery address and city
+6. Subtotal, delivery charge and total due on delivery
+
+Define `KOVO_WA_PHONE_ID` (sender phone number ID), `KOVO_WA_TOKEN` (access token), `KOVO_WA_TEMPLATE` (approved name) and optionally `KOVO_WA_LANGUAGE` (defaults to `en_US`) in the server's private WordPress configuration. Keep credentials out of Git and frontend variables. Ensure WP-Cron runs and Meta can fetch public JPEGs under the uploads directory.
+
+Each order line queues one message with a photo and the whole order total. Check **KOVO Store → Orders** for submission status. Acceptance by Meta does not confirm delivery. Failed sends leave the saved order intact. Changing or clearing the number stops pending messages to the previous number.
+
 ## Operations
 
 Keep encrypted off-server backups of the database, uploads, configuration and plugin code. The following commands create local snapshots from the running services. Run during a quiet period and test restoration on a separate instance.

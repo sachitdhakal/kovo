@@ -61,7 +61,9 @@ export default function App() {
   const [filters, setFilters] = useState(blankFilters)
   const [sort, setSort] = useState<Sort>('Featured')
   const [busy, setBusy] = useState(false)
-  const [panel, setPanel] = useState<Panel>()
+  const [panel, setPanel] = useState<Panel | undefined>(
+    location.hash === '#account' ? 'My account' : undefined,
+  )
   const [returnTo, setReturnTo] = useState<Panel>()
   const [previous, setPrevious] = useState<Panel>()
   const [query, setQuery] = useState('')
@@ -82,6 +84,10 @@ export default function App() {
   const results = byCategory.filter((p) => matches(p, filters)).sort(sorts[sort])
 
   function resetView() {
+    if (location.hash === '#account') {
+      account()
+      return
+    }
     setDepartment(currentDepartment())
     setPanel(undefined)
     setCategory('All Shoes')
@@ -132,6 +138,7 @@ export default function App() {
   }
 
   function close() {
+    if (location.hash === '#account') history.replaceState(null, '', location.pathname + location.search)
     setPanel(undefined)
   }
   const back =

@@ -7,7 +7,12 @@ import '@fontsource-variable/dm-sans/index.css'
 import App from './App'
 import './styles.css'
 
-const routes = ['', '#shop', ...departments.map((name) => '#' + name.toLowerCase().replace(' ', '-'))]
+const routes = [
+  '',
+  '#shop',
+  '#account',
+  ...departments.map((name) => '#' + name.toLowerCase().replace(' ', '-')),
+]
 
 function Site() {
   const [hash, setHash] = useState(location.hash)

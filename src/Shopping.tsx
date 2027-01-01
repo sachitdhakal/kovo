@@ -1,4 +1,4 @@
-import { Reviews, useAccount } from './Customer'
+import { AddressBook, DeliveryFields, type DeliveryAddress, Reviews, useAccount } from './Customer'
 import { api, useStore } from './store'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -295,12 +295,22 @@ type BagProps = {
 export function Bag({ account, bag, update, checkout, proceed, close, complete, setBusy }: BagProps) {
   const { customer, loading } = useAccount()
   const { products, deliveryFee, freeDelivery } = useStore()
-  const [order, setOrder] = useState<number>()
+  const [order, setOrder] = useState<{ orderId: number; whatsappUrl?: string }>()
   if (order && checkout)
     return (
       <>
-        <h2>Order #{order} received</h2>
+        <h2>Order #{order.orderId} received</h2>
         <p className="description">Pay in cash when your order arrives.</p>
+        {order.whatsappUrl && (
+          <>
+            <a className="underlined order-link" href={order.whatsappUrl} target="_blank" rel="noreferrer">
+              Send order via WhatsApp
+            </a>
+            <p className="meta">
+              Tap Send in WhatsApp to share your delivery details, order and photo links with the store.
+            </p>
+          </>
+        )}
         {customer && (
           <button className="underlined order-link" onClick={() => account()}>
             View my orders
@@ -404,8 +414,8 @@ export function Bag({ account, bag, update, checkout, proceed, close, complete, 
             quantity,
             price: product.price,
           }))}
-          placed={(id) => {
-            setOrder(id)
+          placed={(order) => {
+            setOrder(order)
             complete()
           }}
         />
@@ -439,7 +449,7 @@ function Delivery({
   close: () => void
   shipping: number
   items: (BagItem & { price: number })[]
-  placed: (id: number) => void
+  placed: (order: { orderId: number; whatsappUrl?: string }) => void
 }) {
   const { customer } = useAccount()
   const [pending, setPending] = useState(false)
@@ -450,8 +460,8 @@ function Delivery({
     setBusy(true)
     setError('')
     try {
-      const [name, phone, address, city] = summary
-      const payload = { name, phone, address, city, shipping, items }
+      const { name, phone, address, city, label } = summary
+      const payload = { name, phone, address, city, label, shipping, items }
       const digest = await crypto.subtle.digest(
         'SHA-256',
         new TextEncoder().encode(JSON.stringify(payload)),
@@ -468,7 +478,7 @@ function Delivery({
       const result = await response.json()
       if (response.ok && Number.isSafeInteger(result.orderId)) {
         localStorage.removeItem(key)
-        placed(result.orderId)
+        placed(result)
       } else setError(result.message || 'Please check your details and retry.')
     } catch {
       setError('Order confirmation failed. Retry with the same details to check the order.')
@@ -477,38 +487,48 @@ function Delivery({
       setBusy(false)
     }
   }
-  const [summary, setSummary] = useState<string[]>()
+  const [summary, setSummary] = useState<DeliveryAddress>()
+  const [selected, setSelected] = useState<string>()
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        const data = new FormData(e.currentTarget)
-        setSummary(['name', 'phone', 'address', 'city'].map((field) => String(data.get(field))))
-      }}
-    >
-      <h3>Delivery details</h3>
-      <div hidden={!!summary}>
-        <label>
-          Full name
-          <input name="name" autoComplete="name" required pattern=".*\S.*" />
-        </label>
-        <label>
-          Phone number
-          <input type="tel" name="phone" autoComplete="tel" required pattern="[+0-9 ]{7,18}" />
-        </label>
-        <label>
-          Street address
-          <input name="address" autoComplete="street-address" required pattern=".*\S.*" />
-        </label>
-        <label>
-          City
-          <input name="city" autoComplete="address-level2" required pattern=".*\S.*" />
-        </label>
-        <button className="primary">Review order</button>
-      </div>
+    <>
+      {customer ? (
+        !summary && (
+          <AddressBook
+            nonce={customer.nonce}
+            name={customer.name}
+            initialId={selected}
+            review={(entry) => {
+              setSelected(entry.id)
+              setSummary(entry)
+            }}
+          />
+        )
+      ) : (
+        <form
+          hidden={!!summary}
+          onSubmit={(event) => {
+            event.preventDefault()
+            const data = new FormData(event.currentTarget)
+            setSummary({
+              name: String(data.get('name')),
+              phone: String(data.get('phone')),
+              address: String(data.get('address')),
+              city: String(data.get('city')),
+            })
+          }}
+        >
+          <h3>Delivery details</h3>
+          <DeliveryFields />
+          <button className="primary">Review order</button>
+        </form>
+      )}
       {summary && (
         <>
-          <p className="description">{summary.join(' · ')}</p>
+          <p className="description">
+            {[summary.label, summary.name, summary.phone, summary.address, summary.city]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
           <button
             className="underlined"
             type="button"
@@ -544,6 +564,6 @@ function Delivery({
           )}
         </>
       )}
-    </form>
+    </>
   )
 }

@@ -9,7 +9,7 @@
 	@blocked path_regexp blocked (?i)^/(wp-content/uploads/.*[.](php[0-9]*|phtml|phar)(/|$)|wp-config[.]php|xmlrpc[.]php)
 	respond @blocked 403
 
-	@store path_regexp store ^/api/kovo/(catalog|login|register|session|logout|orders|reviews/[0-9]+)$
+	@store path_regexp store ^/api/kovo/(catalog|login|register|session|logout|orders|addresses|reviews/[0-9]+)$
 	handle @store {
 		rewrite * /?rest_route=/kovo/v1/{re.store.1}
 		reverse_proxy wordpress:80

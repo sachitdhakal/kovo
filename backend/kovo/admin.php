@@ -87,7 +87,10 @@ add_action('admin_post_kovo_save', function () {
             break;
         case 'delivery':
             $tab = 'delivery';
+            $number = preg_replace('/[ ()-]/', '', $input['whatsapp'] ?? '');
+            if ($number !== '' && !preg_match('/^\+?[1-9][0-9]{6,14}$/D', $number)) invalid('Enter a WhatsApp number including country code.');
             update_option('kovo_delivery', ['deliveryFee' => amount($input['fee']), 'freeDelivery' => amount($input['threshold'], 1)]);
+            update_option('kovo_whatsapp', ltrim($number, '+'));
             break;
         case 'link_customer':
             $tab = 'orders';
@@ -270,6 +273,10 @@ function settings() {
         <h2>Delivery charges</h2>
         <label>Standard delivery (NPR)<input type="number" min="0" name="fee" required value="<?= (int) $rates['deliveryFee'] ?>"></label>
         <label>Free delivery from (NPR)<input type="number" min="1" name="threshold" required value="<?= (int) $rates['freeDelivery'] ?>"></label>
+        <label class="wide">WhatsApp order number (include country code)
+            <input type="tel" name="whatsapp" placeholder="+977…" value="<?= esc_attr(get_option('kovo_whatsapp', '')) ?>">
+        </label>
+        <p class="wide">Leave blank to disable. <?= whatsapp_ready() ? 'Automatic photo notifications configured.' : 'Customers can send a prepared order with photo links. Automatic photo messages require WhatsApp Cloud API setup.' ?></p>
         <div class="wide"><button class="button button-primary">Save delivery</button></div>
     </form>
     <?php
@@ -298,6 +305,9 @@ function orders() {
                 </form>
             </div>
             <p><?= esc_html(implode(' · ', $customer)) ?></p>
+            <?php if (isset($data['whatsapp'])): ?>
+                <p>WhatsApp · <?= esc_html($data['whatsapp']['manual'] ? 'Customer sharing enabled' : implode(' · ', $data['whatsapp']['states'])) ?></p>
+            <?php endif ?>
             <?php if ($row->customer_id): ?>
                 <p>Customer account #<?= (int) $row->customer_id ?></p>
             <?php else: ?>

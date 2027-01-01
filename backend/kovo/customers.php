@@ -147,3 +147,96 @@ add_action('rest_api_init', function () {
         ['methods' => 'POST', 'callback' => __NAMESPACE__ . '\product_reviews', 'permission_callback' => $auth],
     ]);
 });
+
+// Store customers manage their profile through the storefront.
+function storefront_customer($user) {
+    return $user instanceof \WP_User && in_array('subscriber', $user->roles, true)
+        && !user_can($user, 'edit_posts') && !user_can($user, 'manage_options');
+}
+
+add_filter('show_admin_bar', function ($show) {
+    return storefront_customer(wp_get_current_user()) ? false : $show;
+});
+add_filter('login_redirect', function ($target, $requested, $user) {
+    return storefront_customer($user) ? home_url('/#account') : $target;
+}, 10, 3);
+add_action('admin_init', function () {
+    if (!wp_doing_ajax() && !wp_doing_cron() && storefront_customer(wp_get_current_user())) {
+        wp_safe_redirect(home_url('/#account'));
+        exit;
+    }
+});
+
+function delivery_fields($input) {
+    $fields = [];
+    foreach (['name', 'phone', 'address', 'city'] as $field) {
+        $raw = $input[$field] ?? '';
+        $value = is_string($raw) ? sanitize_text_field($raw) : '';
+        if ($value === '' || strlen($value) > 300) return problem('Please check your delivery details.');
+        $fields[$field] = $value;
+    }
+    if (!preg_match('/^\+?[0-9]{7,15}$/D', str_replace(' ', '', $fields['phone']))) {
+        return problem('Enter a valid phone number.');
+    }
+    return $fields;
+}
+
+// The first entry is always the default. Removing it promotes the next entry.
+function address_book($request) {
+    $user = get_current_user_id();
+    $key = '_kovo_addresses';
+    $previous = get_user_meta($user, $key, true);
+    $book = $previous ?: ['revision' => 0, 'addresses' => []];
+    if ($request->get_method() === 'GET') return private_response($book);
+
+    $body = $request->get_json_params();
+    if (($body['revision'] ?? null) !== $book['revision']) {
+        return problem('Your addresses changed. Reload them before saving.', 409);
+    }
+    $list = $book['addresses'];
+    $id = $body['id'] ?? '';
+    $index = array_search($id, array_column($list, 'id'), true);
+    $action = $body['action'] ?? '';
+    if ($action !== 'add' && $index === false) return problem('Address unavailable.', 404);
+    switch ($action) {
+        case 'add':
+        case 'edit':
+            $entry = delivery_fields($body);
+            if (is_wp_error($entry)) return $entry;
+            $label = sanitize_text_field($body['label'] ?? '');
+            if ($label === '' || mb_strlen($label) > 40) return problem('Enter a label of up to 40 characters.');
+            $entry['label'] = $label;
+            if ($action === 'add') {
+                $entry['id'] = wp_generate_uuid4();
+                $index = count($list);
+            } else {
+                $entry['id'] = $id;
+            }
+            $list[$index] = $entry;
+            if (!empty($body['makeDefault'])) {
+                unset($list[$index]);
+                array_unshift($list, $entry);
+            }
+            break;
+        case 'default':
+            $entry = $list[$index];
+            unset($list[$index]);
+            array_unshift($list, $entry);
+            break;
+        case 'delete':
+            unset($list[$index]);
+            break;
+        default:
+            return problem('Invalid address operation.');
+    }
+    $book = ['revision' => $book['revision'] + 1, 'addresses' => array_values($list)];
+    if (!update_user_meta($user, $key, wp_slash($book), $previous)) {
+        return problem('Unable to save. Reload addresses and try again.', 409);
+    }
+    return private_response($book);
+}
+
+add_action('rest_api_init', function () {
+    register_rest_route('kovo/v1', '/addresses', ['methods' => ['GET', 'POST'],
+        'callback' => __NAMESPACE__ . '\address_book', 'permission_callback' => __NAMESPACE__ . '\customer_required']);
+});

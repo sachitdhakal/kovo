@@ -31,6 +31,7 @@ function orders_table() {
 }
 
 require_once __DIR__ . '/customers.php';
+require_once __DIR__ . '/whatsapp.php';
 
 function install_store_tables() {
     global $wpdb;
@@ -115,7 +116,12 @@ function receipt($row, $fingerprint) {
     if (!hash_equals($row->fingerprint, $fingerprint)) {
         return problem('This order reference is already used. Please review your bag.', 409);
     }
-    return ['orderId' => (int) $row->id];
+    $response = ['orderId' => (int) $row->id];
+    $data = json_decode($row->details, true);
+    if (!empty($data['whatsapp']['manual']) && $data['whatsapp']['to'] === get_option('kovo_whatsapp')) {
+        $response['whatsappUrl'] = whatsapp_link($row->id, $data);
+    }
+    return private_response($response);
 }
 
 function checkout($request) {
@@ -127,22 +133,16 @@ function checkout($request) {
         !array_is_list($lines) || !$lines || count($lines) > 50) {
         return problem('Check your bag. An order can contain up to 50 different items.');
     }
-    $customer = [];
-    foreach (['name', 'phone', 'address', 'city'] as $field) {
-        $raw = $body[$field] ?? '';
-        $value = is_string($raw) ? sanitize_text_field($raw) : '';
-        if ($value === '' || strlen($value) > 300) return problem('Please check your delivery details.');
-        $customer[$field] = $value;
-    }
-    if (!preg_match('/^\+?[0-9]{7,15}$/D', str_replace(' ', '', $customer['phone']))) {
-        return problem('Enter a valid phone number.');
-    }
+    $customer = delivery_fields($body);
+    if (is_wp_error($customer)) return $customer;
+    if (!empty($body['label'])) $customer['label'] = mb_substr(sanitize_text_field($body['label']), 0, 40);
     $table = orders_table();
-    $lookup = $wpdb->prepare("SELECT id, fingerprint FROM $table WHERE request_id = %s", $key);
+    $lookup = $wpdb->prepare("SELECT id, fingerprint, details FROM $table WHERE request_id = %s", $key);
     $fingerprint = hash('sha256', wp_json_encode($body));
     $previous = $wpdb->get_row($lookup);
     if ($previous) return receipt($previous, $fingerprint);
 
+    $to = get_option('kovo_whatsapp', '');
     $items = [];
     $subtotal = 0;
     foreach ($lines as $line) {
@@ -159,15 +159,36 @@ function checkout($request) {
         }
         $items[$sku] = ['id' => $shoe['id'], 'name' => $shoe['name'], 'color' => $shoe['color'],
             'price' => $shoe['price'], 'size' => $line['size'], 'quantity' => $line['quantity']];
+        if ($to) {
+            $items[$sku]['image'] = $shoe['image'];
+            foreach (get_post_meta($post->ID, '_kovo', true)['media'] as $attachment) {
+                if (wp_get_attachment_image_url($attachment, 'large') === $shoe['image']) {
+                    $items[$sku]['attachment'] = $attachment;
+                    break;
+                }
+            }
+        }
         $subtotal += $shoe['price'] * $line['quantity'];
     }
     $rates = delivery();
     $shipping = $subtotal >= $rates['freeDelivery'] ? 0 : $rates['deliveryFee'];
     if (($body['shipping'] ?? null) !== $shipping) return problem('Delivery changed. Refresh the store.', 409);
     $details = compact('customer', 'items', 'subtotal', 'shipping') + ['total' => $subtotal + $shipping];
-    $wpdb->insert($table, ['customer_id' => get_current_user_id(), 'request_id' => $key, 'fingerprint' => $fingerprint,
+    if ($to) {
+        $details['whatsapp'] = ['to' => $to, 'manual' => !whatsapp_ready()];
+        if (whatsapp_ready()) $details['whatsapp']['states'] = array_fill_keys(array_keys($items), 'Queued');
+    }
+    $inserted = $wpdb->insert($table, ['customer_id' => get_current_user_id(), 'request_id' => $key, 'fingerprint' => $fingerprint,
         'created' => current_time('mysql', true), 'status' => 'Pending', 'details' => wp_json_encode($details)]);
-    return receipt($wpdb->get_row($lookup), $fingerprint);
+    $row = $wpdb->get_row($lookup);
+    if ($inserted && $row) {
+        foreach ($details['whatsapp']['states'] ?? [] as $sku => $state) {
+            if (!wp_schedule_single_event(time(), 'kovo_whatsapp_order', [(int) $row->id, $sku])) {
+                update_whatsapp_state($row->id, $sku, 'Failed to schedule');
+            }
+        }
+    }
+    return receipt($row, $fingerprint);
 }
 
 add_action('rest_api_init', function () {

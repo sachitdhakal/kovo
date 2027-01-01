@@ -368,3 +368,12 @@ form input { display: block; margin-top: 5px; border: 1px solid var(--line); bor
   .profile { padding: 12px; gap: 8px }
   .profile > svg { display: none }
 }
+
+.address-card { border: 1px solid var(--line); padding: 16px; margin-bottom: 12px; border-radius: 12px; overflow-wrap: anywhere }
+.address-card p { font-size: 14px; color: var(--muted); margin-top: 6px }
+.address-card .order-status { margin-left: 6px }
+.address-actions { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px }
+.address-actions button { min-height: 32px }
+.addresses form .choice { display: flex }
+.addresses .choice input { margin: 0; width: 18px }
+.addresses [role=alert] { margin-bottom: 12px }
