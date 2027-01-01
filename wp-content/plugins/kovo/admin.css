@@ -1,0 +1,23 @@
+.kovo { max-width: 1140px; color: #183c30; font-size: 15px }
+.kovo h1 { font-weight: 700; color: #183c30; margin: 24px 0 }
+.kovo-tabs { display: flex; flex-wrap: wrap; gap: 8px 20px; border-bottom: 1px solid #cfd6d1; margin-bottom: 24px }
+.kovo-tabs a { text-decoration: none; padding-bottom: 12px; color: #4a6054 }
+.kovo-tabs .active { border-bottom: 3px solid #183c30; font-weight: 650 }
+.kovo-box { border-radius: 14px; padding: 24px; background: white; margin-bottom: 18px }
+.kovo-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: space-between; padding-block: 14px }
+.kovo-row + .kovo-row { border-top: 1px solid #e4e9e5 }
+.kovo .grow { flex: 1 1 200px }
+.kovo .button-primary { background: #183c30; border-color: #183c30; padding: 5px 20px; border-radius: 24px }
+.kovo-form { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 22px }
+.kovo-form h2, .kovo-form .wide { grid-column: 1 / -1; margin: 0 }
+.kovo-form input:not([type=checkbox]), .kovo-form textarea, .kovo-form select {
+  display: block; width: 100%; padding: 7px 12px; margin-top: 6px; border: 1px solid #b7c4bd; border-radius: 7px
+}
+.kovo-form legend { margin-bottom: 12px }
+.kovo-form fieldset label { margin-right: 14px }
+#kovo-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 10px }
+.kovo img { border-radius: 8px; object-fit: contain }
+@media(max-width: 700px) { .kovo-form { grid-template-columns: 1fr } }
+.kovo-form output { display: block; margin-top: 6px; font-weight: 600 }
+body.toplevel_page_kovo #adminmenu .toplevel_page_kovo.current > a,
+.kovo .button-primary:hover, .kovo .button-primary:focus { background: #24503f; border-color: #24503f }
