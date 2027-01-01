@@ -108,6 +108,18 @@ try {
     if (!Kovo\whatsapp_ready()) {
         $link = rawurldecode($result->get_data()['whatsappUrl'] ?? '');
         expect_kovo(str_contains($link, '15550100000') && str_contains($link, $products[$shoe_id]['image']), 'Photo link missing.');
+        $sample = $details;
+        $sample['items'] = array_values($sample['items']);
+        $sample['items'][] = ['quantity' => 2, 'size' => 38] + $sample['items'][0];
+        $sample['customer']['label'] = 'Home';
+        $sample['subtotal'] = $sample['total'] = 9600;
+        $sample['shipping'] = 0;
+        $message = rawurldecode(Kovo\whatsapp_link($id, $sample));
+        foreach (["*Order items*\n*1. Test shoe*", "\n\n*2. Test shoe*", "Quantity: 2 × NPR 3,200\nItem total: NPR 6,400",
+            "Address (Home): Sample street, Kathmandu", "Delivery: Free\n*Total: NPR 9,600*",
+            "*Product photos*\n1. Test shoe\n", "\n\n2. Test shoe\n"] as $section) {
+            expect_kovo(str_contains($message, $section), 'Missing WhatsApp section ' . $section);
+        }
     }
     if (!defined('KOVO_WA_PHONE_ID')) define('KOVO_WA_PHONE_ID', '123456');
     if (!defined('KOVO_WA_TEMPLATE')) define('KOVO_WA_TEMPLATE', 'test_order');

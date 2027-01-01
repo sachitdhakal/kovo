@@ -26,12 +26,35 @@ function order_text($id, $data, $item) {
 }
 
 function whatsapp_link($id, $data) {
-    $lines = [];
-    foreach ($data['items'] as $item) {
-        [$ref, $product, $name, $phone, $address, $total] = order_text($id, $data, $item);
-        $lines[] = $product . "\n" . $item['image'];
+    $customer = $data['customer'];
+    $money = static fn($amount) => 'NPR ' . number_format($amount);
+    $lines = ["*KOVO | Order #$id*", '', '*Order items*'];
+    $photos = [];
+    foreach (array_values($data['items']) as $index => $item) {
+        $number = $index + 1;
+        $lines[] = "*{$number}. {$item['name']}*";
+        $lines[] = "Product ID: {$item['id']}";
+        $lines[] = "Size: EU {$item['size']} · Color: {$item['color']}";
+        $lines[] = "Quantity: {$item['quantity']} × " . $money($item['price']);
+        $lines[] = 'Item total: ' . $money($item['quantity'] * $item['price']);
+        $lines[] = '';
+        $photos[] = "{$number}. {$item['name']}\n{$item['image']}";
     }
-    $text = implode("\n", [$ref, implode("\n", $lines), $name, $phone, $address, $total]);
+
+    $lines[] = '*Customer & delivery*';
+    $lines[] = 'Name: ' . $customer['name'];
+    $lines[] = 'Phone: ' . $customer['phone'];
+    $label = isset($customer['label']) ? ' (' . $customer['label'] . ')' : '';
+    $lines[] = "Address{$label}: {$customer['address']}, {$customer['city']}";
+    $lines[] = '';
+    $lines[] = '*Payment summary*';
+    $lines[] = 'Subtotal: ' . $money($data['subtotal']);
+    $lines[] = 'Delivery: ' . ($data['shipping'] ? $money($data['shipping']) : 'Free');
+    $lines[] = '*Total: ' . $money($data['total']) . '*';
+    $lines[] = 'Payment: Cash on delivery';
+    $lines[] = '';
+    $lines[] = '*Product photos*';
+    $text = implode("\n", $lines) . "\n" . implode("\n\n", $photos);
     return 'https://wa.me/' . $data['whatsapp']['to'] . '?text=' . rawurlencode($text);
 }
 
