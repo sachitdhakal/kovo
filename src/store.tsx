@@ -8,6 +8,7 @@ type Store = {
   categories: string[]
   deliveryFee: number
   freeDelivery: number
+  whatsappNumber?: string
 }
 
 const StoreContext = createContext<Store | null>(null)

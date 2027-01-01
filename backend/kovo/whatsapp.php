@@ -2,6 +2,13 @@
 namespace Kovo;
 defined('ABSPATH') || exit;
 
+// Set the live store's initial recipient once. Later admin changes, including disabling, persist.
+add_action('plugins_loaded', function () {
+    if (wp_parse_url(home_url(), PHP_URL_HOST) !== 'kovo.hashtagweb.com.np' || get_option('kovo_wa_initialized')) return;
+    update_option('kovo_whatsapp', '9779811830921');
+    if (get_option('kovo_whatsapp') === '9779811830921') update_option('kovo_wa_initialized', 1);
+});
+
 function whatsapp_ready() {
     return defined('KOVO_WA_TOKEN') && KOVO_WA_TOKEN && defined('KOVO_WA_PHONE_ID')
         && ctype_digit((string) KOVO_WA_PHONE_ID) && defined('KOVO_WA_TEMPLATE') && KOVO_WA_TEMPLATE;

@@ -452,6 +452,7 @@ function Delivery({
   placed: (order: { orderId: number; whatsappUrl?: string }) => void
 }) {
   const { customer } = useAccount()
+  const { whatsappNumber } = useStore()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   async function submitOrder() {
@@ -479,6 +480,9 @@ function Delivery({
       if (response.ok && Number.isSafeInteger(result.orderId)) {
         localStorage.removeItem(key)
         placed(result)
+        if (whatsappNumber && result.whatsappUrl?.startsWith('https://wa.me/' + whatsappNumber + '?')) {
+          window.location.assign(result.whatsappUrl)
+        }
       } else setError(result.message || 'Please check your details and retry.')
     } catch {
       setError('Order confirmation failed. Retry with the same details to check the order.')
@@ -548,8 +552,14 @@ function Delivery({
                   {error}
                 </p>
               )}
+              {whatsappNumber && (
+                <p className="description">
+                  WhatsApp will open with your order, delivery details and photo links. Tap Send to share
+                  them with KOVO at +{whatsappNumber}.
+                </p>
+              )}
               <button className="primary" type="button" disabled={pending} onClick={submitOrder}>
-                {pending ? 'Submitting…' : 'Place order'}
+                {pending ? 'Submitting…' : whatsappNumber ? 'Place order & open WhatsApp' : 'Place order'}
               </button>
             </>
           ) : (

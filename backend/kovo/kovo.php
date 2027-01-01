@@ -102,7 +102,10 @@ function shoes($status = 'publish') {
 
 function catalog() {
     $products = array_values(array_filter(array_map(__NAMESPACE__ . '\product', shoes())));
-    $response = new \WP_REST_Response(delivery() + ['products' => $products, 'categories' => array_values(categories())]);
+    $store = delivery() + ['products' => $products, 'categories' => array_values(categories())];
+    $number = get_option('kovo_whatsapp', '');
+    if ($number && !whatsapp_ready()) $store['whatsappNumber'] = $number;
+    $response = new \WP_REST_Response($store);
     $response->header('Cache-Control', 'no-store');
     return $response;
 }
